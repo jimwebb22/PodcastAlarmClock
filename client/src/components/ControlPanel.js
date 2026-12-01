@@ -31,14 +31,15 @@ function ControlPanel() {
 
     try {
       await alarm.test();
-      setMessage('Test alarm triggered successfully!');
+      setMessage('Test alarm played successfully!');
       setTimeout(() => {
         setMessage('');
         loadLogs(); // Refresh logs after test
       }, 3000);
     } catch (err) {
       console.error('Error triggering test alarm:', err);
-      setMessage('Error triggering test alarm');
+      setMessage(`Error: ${err.response?.data?.error || 'Failed to trigger test alarm'}`);
+      loadLogs();
     } finally {
       setTesting(false);
     }

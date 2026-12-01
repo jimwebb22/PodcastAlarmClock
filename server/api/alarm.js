@@ -94,15 +94,13 @@ router.get('/status', async (req, res) => {
 // POST /api/alarm/test - Trigger alarm immediately (for testing)
 router.post('/test', async (req, res) => {
   try {
-    // Trigger alarm in background with forceTest=true to bypass schedule/enabled checks
-    scheduler.triggerAlarm(true).catch(err => {
-      console.error('Test alarm failed:', err);
-    });
-
-    res.json({ success: true, message: 'Test alarm triggered' });
+    // forceTest=true bypasses schedule/enabled checks; awaited so the response
+    // reflects whether playback actually started, not just that it was requested
+    await scheduler.triggerAlarm(true);
+    res.json({ success: true, message: 'Test alarm played successfully' });
   } catch (err) {
-    console.error('Error triggering test alarm:', err);
-    res.status(500).json({ error: 'Failed to trigger test alarm' });
+    console.error('Test alarm failed:', err);
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 

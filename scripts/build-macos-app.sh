@@ -102,6 +102,31 @@ echo "  Building app with Platypus..."
     "$LAUNCHER" \
     "$APP"
 
+# --- Step 5: Declare Local Network usage so macOS can show a proper, persistent prompt ---
+# Without this key macOS has nothing to attach a durable Local Network grant to.
+echo "  Setting NSLocalNetworkUsageDescription in Info.plist..."
+/usr/libexec/PlistBuddy -c "Delete :NSLocalNetworkUsageDescription" "$APP/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Podcast Alarm Clock needs to find and connect to your Sonos speakers on the local network to play alarms.'" "$APP/Contents/Info.plist"
+
+# --- Step 6: Code-sign with a real, stable identity ---
+# Platypus's default output is ad-hoc signed under the generic identifier "ScriptExec",
+# not bound to our bundle ID. macOS cannot reliably attach a persistent Local Network
+# permission grant to that, so it re-prompts on every launch (and since the alarm fires
+# at 6am while nobody is there to click Allow, it silently fails). Signing with a real
+# Apple Development identity (bound to our actual bundle identifier) gives TCC a stable
+# identity to remember across launches and rebuilds.
+SIGN_HASH=$(security find-identity -v -p codesigning 2>/dev/null | grep "Apple Development" | head -1 | awk '{print $2}')
+if [ -n "$SIGN_HASH" ]; then
+    echo "  Code-signing app with Apple Development identity ($SIGN_HASH)..."
+    codesign --force --sign "$SIGN_HASH" --identifier 'com.local.podcast-alarm-clock' "$APP"
+else
+    echo -e "${YELLOW}  No 'Apple Development' signing identity found — falling back to ad-hoc signing.${NC}"
+    echo -e "${YELLOW}  Local Network permission may not persist reliably across launches.${NC}"
+    codesign --force --sign - --identifier 'com.local.podcast-alarm-clock' "$APP"
+fi
+echo "  Verifying signature..."
+codesign -dvv "$APP" 2>&1 | grep -E "Identifier|TeamIdentifier|Signature"
+
 echo ""
 echo -e "${GREEN}✓ Runtime deployed: $RUNTIME_DIR${NC}"
 echo -e "${GREEN}✓ App built: $APP${NC}"
@@ -113,10 +138,12 @@ echo "  Right-click /Applications/PodcastAlarmClock.app → Open → Open"
 echo "  (Only required once — macOS flags unsigned apps)"
 echo ""
 echo -e "${YELLOW}Local Network permission:${NC}"
-echo "  On first launch macOS will ask:"
+echo "  macOS will ask again after this rebuild (the app's signing identity"
+echo "  changed, so any previous grant no longer applies):"
 echo "  '\"Podcast Alarm Clock\" wants to find and connect"
 echo "  to devices on your local network.' → click Allow"
-echo "  (Required for Sonos speaker discovery)"
+echo "  This grant should now persist across launches and rebuilds."
+echo "  Quit and relaunch the app once after approving to confirm it sticks."
 echo ""
 echo -e "${YELLOW}After code changes:${NC}"
 echo "  Re-run this script to redeploy: bash scripts/build-macos-app.sh"
